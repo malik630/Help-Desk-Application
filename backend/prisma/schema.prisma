@@ -1,0 +1,251 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model DirectionEntreprise {
+  id               Int    @id @default(autoincrement()) @map("id_dir_entreprise")
+  nomDirection   String @map("nom_direction") @db.VarChar(100)
+  description      String? @db.Text
+  chefDirection  String? @map("chef_direction") @db.VarChar(100)
+  localisation     String? @db.VarChar(100)
+  isDeleted             Boolean  @default(false) @map("is_deleted")
+  
+  // Relations
+  utilisateurs     Utilisateur[]
+  
+  @@map("directions_entreprise")
+}
+
+model DepartementInformatique {
+  id             Int    @id @default(autoincrement()) @map("id_dept_informatique")
+  nomDepartement String @map("nom_departement") @db.VarChar(100)
+  description    String? @db.Text
+  specialite     String? @db.Text
+  isDeleted            Boolean  @default(false) @map("is_deleted")
+  
+  // Relations
+  utilisateurs   Utilisateur[]
+  sousCategories     SousCategorie[]
+  
+  @@map("departements_informatique")
+}
+
+model Utilisateur {
+  id                    Int      @id @default(autoincrement()) @map("id_utilisateur")
+  nom                   String   @db.VarChar(50)
+  prenom                String   @db.VarChar(50)
+  email                 String   @unique @db.VarChar(100)
+  motDePasse            String   @map("mot_de_passe") @db.VarChar(255)
+  role                  RoleUtilisateur
+  numeroPoste           String?  @map("numero_poste") @db.VarChar(20)
+  numeroTelephone       String?  @map("numero_telephone") @db.VarChar(4)
+  etage                 Int?
+  idDirEntreprise      Int      @map("id_dir_entreprise")  
+  idDeptInformatique    Int?     @map("id_dept_informatique")
+  dateCreation          DateTime @default(now()) @map("date_creation")
+  actif                 Boolean  @default(true)
+  
+  // Relations
+  directionEntreprise DirectionEntreprise @relation(fields: [idDirEntreprise], references: [id])
+  departementInformatique DepartementInformatique? @relation(fields: [idDeptInformatique], references: [id])
+  
+  // Tickets créés
+  ticketsCrees          Ticket[] @relation("TicketCreateur")
+  
+  // Tickets administrés
+  ticketsAdministres    Ticket[] @relation("TicketUtilisateurPrivilegie")
+  
+  // Tickets en intervention
+  ticketsIntervention   Ticket[] @relation("TicketIntervenant")
+  
+  // Interventions réalisées
+  interventions         Intervention[]
+  
+  // Actions d'audit
+  actions               Action[]
+  
+  // Évaluations données
+  evaluationsDonnees    Evaluation[] @relation("EvaluationUtilisateur")
+  
+  // Évaluations reçues (intervenants)
+  evaluationsRecues     Evaluation[] @relation("EvaluationIntervenant")
+  
+  @@map("utilisateurs")
+}
+
+model Categorie {
+  id                   Int      @id @default(autoincrement()) @map("id_categorie")
+  nomCategorie         String   @map("nom_categorie") @db.VarChar(100)
+  description          String?  @db.Text
+  dateCreation         DateTime @default(now()) @map("date_creation")
+  isDeleted             Boolean  @default(false) @map("is_deleted")
+  
+  // Relations
+  sousCategories       SousCategorie[]
+  tickets              Ticket[]
+  
+  @@map("categories")
+}
+
+model SousCategorie {
+  id                                   Int      @id @default(autoincrement()) @map("id_sous_categorie")
+  nomSousCategorie                     String   @map("nom_sous_categorie") @db.VarChar(100)
+  description                          String?  @db.Text
+  solutionType                         String?  @map("solution_type") @db.Text
+  idCategorie                          Int      @map("id_categorie")
+  idDeptInformatique                   Int      @map("id_dept_informatique")
+  dateCreation                         DateTime @default(now()) @map("date_creation")
+  isDeleted             Boolean  @default(false) @map("is_deleted")
+  
+  // Relations
+  categorie            Categorie @relation(fields: [idCategorie], references: [id])
+  departementInformatique DepartementInformatique @relation(fields: [idDeptInformatique], references: [id])
+  tickets              Ticket[]
+  
+  @@map("sous_categories")
+}
+
+model Ticket {
+  id                   Int      @id @default(autoincrement()) @map("id_ticket")
+  numeroTicket         String   @unique @map("numero_ticket") @db.VarChar(20)
+  titre                String   @db.VarChar(200)
+  description          String   @db.Text
+  priorite             PrioriteTicket @default(NORMALE)
+  statut               StatutTicket   @default(OUVERT)
+  idUtilisateurCreateur Int     @map("id_utilisateur_createur")
+  idUtilisateurPrivilegie     Int?     @map("id_utilisateur_privilegie")
+  idIntervenantActuel  Int?     @map("id_intervenant_actuel")
+  idCategorie          Int?     @map("id_categorie")
+  idSousCategorie      Int?     @map("id_sous_categorie")
+  dateCreation         DateTime @default(now()) @map("date_creation")
+  dateAssignation      DateTime? @map("date_assignation")
+  dateFermeture        DateTime? @map("date_fermeture")
+  solutionProposee     String?  @map("solution_proposee") @db.Text
+  
+  // Relations
+  utilisateurCreateur  Utilisateur @relation("TicketCreateur", fields: [idUtilisateurCreateur], references: [id])
+  utilisateurPrivilegie       Utilisateur? @relation("TicketUtilisateurPrivilegie", fields: [idUtilisateurPrivilegie], references: [id])
+  intervenantActuel    Utilisateur? @relation("TicketIntervenant", fields: [idIntervenantActuel], references: [id])
+  categorie            Categorie? @relation(fields: [idCategorie], references: [id])
+  sousCategorie        SousCategorie? @relation(fields: [idSousCategorie], references: [id])
+  
+  // Relations 1:N
+  interventions        Intervention[]
+  actions              Action[]
+  
+  // Relation 1:1
+  evaluation           Evaluation?
+  
+  @@map("tickets")
+}
+
+model Intervention {
+  id                   Int      @id @default(autoincrement()) @map("id_intervention")
+  idTicket             Int      @map("id_ticket")
+  idIntervenant        Int      @map("id_intervenant")
+  dateDebut            DateTime @default(now()) @map("date_debut")
+  dateFin              DateTime? @map("date_fin")
+  descriptionIntervention String? @map("description_intervention") @db.Text
+  solutionAppliquee    String?  @map("solution_appliquee") @db.Text
+  tempsPasse           Int?     @map("temps_passe")
+  statutIntervention   StatutIntervention @default(EN_COURS) @map("statut_intervention")
+  lieuIntervention     String?  @map("lieu_intervention") @db.VarChar(100)
+  materielUtilise      String?  @map("materiel_utilise") @db.Text
+  
+  // Relations
+  ticket               Ticket @relation(fields: [idTicket], references: [id])
+  intervenant          Utilisateur @relation(fields: [idIntervenant], references: [id])
+  
+  @@map("interventions")
+}
+
+model Action {
+  id                 Int      @id @default(autoincrement()) @map("id_action")
+  idUtilisateur      Int      @map("id_utilisateur")
+  typeAction         ActionTicket @map("type_action")
+  idTicket           Int?     @map("id_ticket")
+  statutTicket       StatutTicket? @map("statut_ticket")
+  prioriteTicket     PrioriteTicket? @map("priorite_ticket")
+  idIntervenant      Int?     @map("id_intervenant")
+  dateAssignation    DateTime? @map("date_assignation")
+  dateAction         DateTime @default(now()) @map("date_action")
+  commentaire        String?  @db.Text
+  
+  // Relations
+  utilisateur        Utilisateur @relation(fields: [idUtilisateur], references: [id])
+  ticket             Ticket? @relation(fields: [idTicket], references: [id])
+  
+  @@map("actions")
+}
+
+model Evaluation {
+  id                   Int      @id @default(autoincrement()) @map("id_evaluation")
+  idTicket             Int      @unique @map("id_ticket")
+  idUtilisateur        Int      @map("id_utilisateur")
+  idIntervenant        Int      @map("id_intervenant")
+  note                 Int
+  commentaire          String?  @db.Text
+  rapiditeIntervention Int?     @map("rapidite_intervention")
+  qualiteSolution      Int?     @map("qualite_solution")
+  courtoisie           Int?
+  dateEvaluation       DateTime @default(now()) @map("date_evaluation")
+  
+  // Relations
+  ticket               Ticket @relation(fields: [idTicket], references: [id])
+  utilisateur          Utilisateur @relation("EvaluationUtilisateur", fields: [idUtilisateur], references: [id])
+  intervenant          Utilisateur @relation("EvaluationIntervenant", fields: [idIntervenant], references: [id])
+  
+  @@map("evaluations")
+}
+
+
+// ================================
+// ENUMS
+// ================================
+
+enum RoleUtilisateur {
+  UTILISATEUR             @map("utilisateur")
+  UTILISATEUR_PRIVILEGIE  @map("utilisateur_privilegie")
+  ADMINISTRATEUR          @map("administrateur")
+  INTERVENANT             @map("intervenant")
+}
+
+enum PrioriteTicket {
+  BASSE    @map("basse")
+  NORMALE  @map("normale")
+  HAUTE    @map("haute")
+  URGENTE  @map("urgente")
+}
+
+enum StatutTicket {
+  OUVERT     @map("ouvert")
+  EN_COURS   @map("en_cours")
+  EN_ATTENTE @map("en_attente")
+  FERME      @map("ferme")
+}
+
+enum StatutIntervention {
+  EN_COURS  @map("en_cours")
+  TERMINEE  @map("terminee")
+  ECHEC     @map("echec")
+}
+
+enum ActionTicket {
+  CREATION            @map("creation")
+  ASSIGNATION         @map("assignation")
+  CHANGEMENT_PRIORITE @map("changement_priorite")
+  CHANGEMENT_STATUT   @map("changement_statut")
+  FERMETURE           @map("fermeture")
+  REASSIGNATION       @map("reassignation")
+}
